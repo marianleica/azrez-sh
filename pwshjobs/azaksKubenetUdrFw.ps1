@@ -2,12 +2,16 @@
 
 Write-Output "Grab a coffee, this can take several minutes to complete.."
 
+$timestamp = $(Get-Date -Format "yyyy/MM/dd-HH:mm UTCK")
+$scenario = "azaksKubenetUdrFw"
+$timestamp = $(Get-Date -Format "yyyy/MM/dd-HH:mm UTCK")
+$scenario = "azaksKubenetUdrFw"
 $PREFIX="aks-azurecni-udr"
 $SUFFIX=$(Get-Random -Minimum 10000 -Maximum 99999)
 $RG="azrez"
 $LOC="uksouth"
-$PLUGIN=kubenet
-$AKSNAME="aks-azurecni-udr_${SUFFIX}"
+$PLUGIN="kubenet"
+$AKSNAME="aks-azurecni-udr-${SUFFIX}"
 $VNET_NAME="${PREFIX}-vnet-${SUFFIX}"
 $AKSSUBNET_NAME="aks-subnet"
 # DO NOT CHANGE FWSUBNET_NAME - This is currently a requirement for Azure Firewall.
@@ -16,16 +20,16 @@ $FWNAME="${PREFIX}-fw"
 $FWPUBLICIP_NAME="${PREFIX}-fwpublicip-${SUFFIX}"
 $FWIPCONFIG_NAME="${PREFIX}-fwconfig-${SUFFIX}"
 $FWROUTE_TABLE_NAME="${PREFIX}-fwrt-${SUFFIX}"
-$WROUTE_NAME="${PREFIX}-fwr-${SUFFIX}"
+$FWROUTE_NAME="${PREFIX}-fwr-${SUFFIX}"
 $FWROUTE_NAME_INTERNET="${PREFIX}-fwinternet$SUFFIX}"
 
-Write-Output "Creating resource group {$RG} in {$LOC}:"
+Write-Output "Creating resource group ${RG} in ${LOC}:"
 # Creating resource group
-New-AzResourceGroup -Name $RG -Location $LOC
+az group create --name $RG --location $LOC
 
 Start-Sleep -Seconds 1
 Write-Output ""
-Write-Output "Creating VNET with subnet {$AKSSUBNET_NAME}:"
+Write-Output "Creating VNET with subnet ${AKSSUBNET_NAME}:"
 # Dedicated virtual network with AKS subnet
 az network vnet create --resource-group $RG --name $VNET_NAME --location $LOC --address-prefixes 10.42.0.0/16 --subnet-name $AKSSUBNET_NAME --subnet-prefix 10.42.1.0/24
 
@@ -104,26 +108,25 @@ az aks create -g $RG -n $AKSNAME -l $LOC --node-count 1 --network-plugin azure -
 Start-Sleep -Seconds 1
 Write-Output "To be able to connect to the cluster we are adding your IP address to the Authorized IP Ranges:"
 # Retrieve your IP address and add it to approved range
-$CURRENT_IP=$(dig @resolver1.opendns.com ANY myip.opendns.com +short)
+$CURRENT_IP=$((Invoke-RestMethod -Uri "https://api.ipify.org?format=json").ip)
 
 Start-Sleep -Seconds 1
-Write-Output "Your IP address should be {$CURRENT_IP}"
+Write-Output "Your IP address should be ${CURRENT_IP}"
 Write-Output ""
 
 Start-Sleep -Seconds 1
 az aks update -g $RG -n $AKSNAME --api-server-authorized-ip-ranges $CURRENT_IP
 
 Start-Sleep -Seconds 1
-# Issue alert
-# It seems that the IP address is correct and that it's found and applied correctly,
-# However I don't get access to the cluster API
-# Temporary workaround till I figure out why
-az aks update -g $RG -n $AKSNAME --api-server-authorized-ip-ranges 0.0.0.0/0
+#az aks update -g $RG -n $AKSNAME --api-server-authorized-ip-ranges 0.0.0.0/0
 
 Write-Output ""
 Write-Output "Connecting to the AKS cluster:"
 # Connect to the cluster
 az aks get-credentials -g $RG -n $AKSNAME --admin --overwrite-existing
+Write-Output "You should be able to run kubectl commands to your cluster now"
+Write-Output ""
+Write-Output "Install kubectl locally, if needed: az aks install-cli"
 
 Start-Sleep -Seconds 1
 Write-Output ""
@@ -131,9 +134,6 @@ Write-Output "Deploying a sample workload for your testing, the aks-store-demo:"
 Write-Output "Find the yaml at: https://raw.githubusercontent.com/Azure-Samples/aks-store-demo/main/aks-store-quickstart.yaml"
 Write-Output ""
 
-# Write-Output "Installing kubectl"
-# Install kubectl
-# winget install -e --id Kubernetes.kubectl
 
 # Deploy public service workload to the cluster
 kubectl apply -f https://raw.githubusercontent.com/Azure-Samples/aks-store-demo/main/aks-store-quickstart.yaml
@@ -148,5 +148,6 @@ Start-Sleep -Seconds 2
 # Adding NAT rule
 az network firewall nat-rule create --collection-name exampleset --destination-addresses $FWPUBLIC_IP --destination-ports 80 --firewall-name $FWNAME --name inboundrule --protocols Any --resource-group $RG --source-addresses '*' --translated-port 80 --action Dnat --priority 100 --translated-address $SERVICE_IP
 
-# cleaning up
-# az group delete -g $RG --yes --no-wait
+Write-Output ""
+Read-Host "Press any key to continue..."
+#########################################
